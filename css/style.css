@@ -1119,3 +1119,35 @@ input, textarea, select { font-family: inherit; }
   .contact__form { padding: 24px 20px; }
   .back-to-top { bottom: 20px; right: 20px; }
 }
+
+/* Contact submit button: keep the send icon proportional to the label. */
+#contactForm button[type="submit"] {
+  min-height: 52px;
+  padding: 14px 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+#contactForm button[type="submit"] > svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  max-width: 20px;
+  max-height: 20px;
+  flex: 0 0 20px;
+}
+@media (max-width: 520px) {
+  #contactForm button[type="submit"] {
+    min-height: 50px;
+    padding: 12px 20px;
+  }
+  #contactForm button[type="submit"] > svg {
+    width: 18px;
+    height: 18px;
+    max-width: 18px;
+    max-height: 18px;
+    flex-basis: 18px;
+  }
+}
