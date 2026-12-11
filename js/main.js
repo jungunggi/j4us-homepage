@@ -218,7 +218,35 @@
       btn.disabled = true;
 
       try {
-        // EmailJS로 폼 전송 (form의 name 속성이 template 변수에 자동 매핑)
+        // Display-only values for the redesigned EmailJS templates.
+        // Values are sent as text. Keep {{variable}} escaping enabled in EmailJS.
+        const fieldValue = fieldName => String(contactForm.elements.namedItem(fieldName)?.value || '').trim();
+        const serviceLabels = {
+          plm: 'PLM · 제품정보·BOM·설계변경 관리',
+          dms: 'DMS · 도면·문서·개정 이력 관리',
+          mes: 'MES · 작업·공정·생산 실적 관리',
+          cad: 'GstarCAD · CAD 도입 문의',
+          gstarcad: 'GstarCAD · CAD 도입 문의',
+          custom: '맞춤 개발',
+          etc: '기타 문의'
+        };
+        const displayFields = {
+          service_label: serviceLabels[fieldValue('service')] || '일반 문의 · 솔루션 미선택',
+          company_display: fieldValue('company') || '미입력',
+          email_display: fieldValue('email') || '미입력'
+        };
+        Object.entries(displayFields).forEach(([fieldName, value]) => {
+          let input = contactForm.querySelector('input[name="' + fieldName + '"]');
+          if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = fieldName;
+            contactForm.appendChild(input);
+          }
+          input.value = value;
+        });
+
+        // Existing EmailJS sendForm call: no extra email request is added here.
         const result = await emailjs.sendForm(
           EMAILJS_SERVICE_ID,
           EMAILJS_TEMPLATE_ID,
