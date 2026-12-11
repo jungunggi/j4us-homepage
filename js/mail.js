@@ -1,119 +1,164 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
 const nodemailer = require('nodemailer');
 require('dotenv').config();
 
-// 이메일 전송 설정 (환경변수 사용)
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER,      // .env의 EMAIL_USER
-    pass: process.env.EMAIL_PASSWORD   // .env의 EMAIL_PASSWORD (Gmail 앱 비밀번호)
-  }
+const SERVICE_LABELS = Object.freeze({
+  plm: 'PLM · 제품정보·BOM·설계변경 관리',
+  dms: 'DMS · 도면·문서·개정 이력 관리',
+  mes: 'MES · 작업·공정·생산 실적 관리',
+  cad: 'GstarCAD · CAD 도입 문의',
+  gstarcad: 'GstarCAD · CAD 도입 문의',
+  custom: '맞춤 개발',
+  etc: '기타 문의'
 });
 
-// 메일 전송 함수
-async function sendEmail(name, company, tel, email, service, message) {
-  try {
-    const senderEmail = process.env.EMAIL_USER;
-    const adminEmail  = 'J4us@j4us.co.kr';
+// Templates are loaded only by the server. Restart the Node process after editing them.
+const templateDir = path.join(__dirname, '..', 'mail-templates');
+const adminTemplate = fs.readFileSync(path.join(templateDir, 'admin-notification.html'), 'utf8');
+const customerTemplate = fs.readFileSync(path.join(templateDir, 'customer-confirmation.html'), 'utf8');
+let transporter;
 
-    // 고객에게 보낼 확인 메일 (이메일 입력 시에만 발송)
-    if (email) {
-      const customerMailOptions = {
-        from: `"J4US SOLUTION" <${senderEmail}>`,
-        to: email,
-        subject: '[J4US SOLUTION] 문의 접수 확인',
-        html: `
-          <div style="font-family: 'Noto Sans KR', sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: linear-gradient(135deg, #0066FF 0%, #0052CC 100%); color: white; padding: 40px 20px; text-align: center; border-radius: 8px 8px 0 0;">
-              <h1 style="margin: 0; font-size: 28px;">J4US SOLUTION</h1>
-              <p style="margin: 10px 0 0 0; font-size: 14px; opacity: 0.9;">문의 접수 완료</p>
-            </div>
-            <div style="background: #f8f9fa; padding: 40px 20px; border-radius: 0 0 8px 8px;">
-              <p style="color: #333; font-size: 16px; margin: 0 0 20px 0;">
-                <strong>${name}</strong>님, 안녕하세요!
-              </p>
-              <p style="color: #666; font-size: 14px; line-height: 1.8; margin: 0 0 20px 0;">
-                제이포우솔루션에 문의해주셔서 감사합니다.<br/>
-                귀하의 문의 내용을 확인하였으며, 전문 컨설턴트가 빠른 시일 내에 연락드리겠습니다.
-              </p>
-              <div style="background: white; border-left: 4px solid #0066FF; padding: 20px; margin: 20px 0; border-radius: 4px;">
-                <h3 style="margin: 0 0 15px 0; color: #0066FF; font-size: 14px;">📋 접수 정보</h3>
-                <table style="width: 100%; font-size: 13px; color: #666;">
-                  <tr>
-                    <td style="padding: 8px 0; font-weight: 600; width: 30%;">이름</td>
-                    <td style="padding: 8px 0;">${name}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 8px 0; font-weight: 600;">연락처</td>
-                    <td style="padding: 8px 0;">${tel}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 8px 0; font-weight: 600;">회사명</td>
-                    <td style="padding: 8px 0;">${company || '미입력'}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 8px 0; font-weight: 600;">문의 솔루션</td>
-                    <td style="padding: 8px 0;">${service || '미선택'}</td>
-                  </tr>
-                </table>
-              </div>
-              <p style="color: #999; font-size: 12px; text-align: center; margin: 30px 0 0 0;">
-                이 메일은 자동으로 발송된 메일입니다. 회신하지 마시기 바랍니다.
-              </p>
-            </div>
-          </div>
-        `
-      };
-      await transporter.sendMail(customerMailOptions);
-    }
-
-    // 관리자에게 보낼 메일
-    const adminMailOptions = {
-      from: `"J4US SOLUTION" <${senderEmail}>`,
-      to: adminEmail,
-      subject: `[J4US SOLUTION] 새로운 문의 - ${name} (${service || '미선택'})`,
-      html: `
-        <div style="font-family: 'Noto Sans KR', sans-serif;">
-          <h2>📩 새로운 고객 문의가 접수되었습니다.</h2>
-          <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-            <tr style="background: #f0f0f0;">
-              <td style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">이름</td>
-              <td style="border: 1px solid #ddd; padding: 12px;">${name}</td>
-            </tr>
-            <tr>
-              <td style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">연락처</td>
-              <td style="border: 1px solid #ddd; padding: 12px;">${tel}</td>
-            </tr>
-            <tr style="background: #f0f0f0;">
-              <td style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">이메일</td>
-              <td style="border: 1px solid #ddd; padding: 12px;">${email || '미입력'}</td>
-            </tr>
-            <tr>
-              <td style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">회사명</td>
-              <td style="border: 1px solid #ddd; padding: 12px;">${company || '미입력'}</td>
-            </tr>
-            <tr style="background: #f0f0f0;">
-              <td style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">문의 솔루션</td>
-              <td style="border: 1px solid #ddd; padding: 12px;">${service || '미선택'}</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="border: 1px solid #ddd; padding: 12px; font-weight: 600;">문의 내용</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="border: 1px solid #ddd; padding: 12px; white-space: pre-wrap;">${message}</td>
-            </tr>
-          </table>
-        </div>
-      `
-    };
-
-    await transporter.sendMail(adminMailOptions);
-
-    return { success: true, message: '메일이 성공적으로 전송되었습니다.' };
-  } catch (error) {
-    console.error('메일 전송 실패:', error);
-    return { success: false, message: `메일 전송에 실패했습니다: ${error.message}` };
+function isEmail(value) {
+  return typeof value === 'string' && value.length <= 254 && /^[^\s@<>;,"\\]+@[^\s@<>;,"\\]+\.[^\s@<>;,"\\]+$/.test(value);
+}
+function cleanHeader(value) {
+  return String(value || '').replace(/[\r\n\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 180);
+}
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char]));
+}
+function render(template, values) {
+  // Never interpret customer text as HTML or execute template expressions.
+  return template.replace(/\{\{([a-z_]+)\}\}/g, (match, key) => {
+    if (!Object.prototype.hasOwnProperty.call(values, key)) throw new Error('UNKNOWN_TEMPLATE_VARIABLE');
+    const escaped = escapeHtml(values[key]);
+    return key === 'message' ? escaped.replace(/\r\n|\r|\n/g, '<br>') : escaped;
+  });
+}
+function getConfig() {
+  const sender = String(process.env.EMAIL_USER || '').trim();
+  const password = process.env.EMAIL_PASSWORD;
+  const admin = String(process.env.ADMIN_EMAIL || 'J4us@j4us.co.kr').trim();
+  const replyTo = String(process.env.CONTACT_REPLY_TO || admin).trim();
+  if (!isEmail(sender) || !password || !isEmail(admin) || !isEmail(replyTo)) {
+    throw new Error('MAIL_CONFIGURATION_REQUIRED');
   }
+  return { sender, password, admin, replyTo };
+}
+function getTransport(config) {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: config.sender, pass: config.password },
+      connectionTimeout: 15000,
+      greetingTimeout: 10000,
+      socketTimeout: 30000
+    });
+  }
+  return transporter;
+}
+function assertAccepted(info) {
+  if (info && ((Array.isArray(info.accepted) && info.accepted.length === 0) ||
+      (Array.isArray(info.rejected) && info.rejected.length > 0))) {
+    throw new Error('RECIPIENT_REJECTED');
+  }
+}
+function logFailure(stage, error) {
+  // Do not log customer information, SMTP responses, credentials or request bodies.
+  const code = String(error?.code || '').replace(/[^A-Z0-9_]/gi, '').slice(0, 32) || 'MAIL_ERROR';
+  console.error(`[contact-mail] ${stage}: ${code}`);
+}
+
+// Compatible with the existing server.js call signature.
+async function sendEmail(name, company, tel, email, service, message) {
+  let config, transport, adminMail, customerMail;
+  try {
+    if (email && !isEmail(email)) throw new Error('INVALID_CUSTOMER_EMAIL');
+    config = getConfig();
+    const label = SERVICE_LABELS[service] || '일반 문의 · 솔루션 미선택';
+    const values = {
+      name: String(name || ''),
+      company_display: String(company || '').trim() || '미입력',
+      tel: String(tel || ''),
+      email_display: email || '미입력',
+      service_label: label,
+      message: String(message || '')
+    };
+    const from = { name: '제이포유솔루션', address: config.sender };
+    adminMail = {
+      from,
+      to: config.admin,
+      replyTo: email || config.replyTo,
+      subject: `[홈페이지 문의] ${label} | ${cleanHeader(company) || '회사명 미입력'} · ${cleanHeader(name)}`,
+      text: [
+        '제이포유솔루션 홈페이지 문의',
+        `관심 솔루션: ${label}`,
+        `회사명: ${values.company_display}`,
+        `이름: ${values.name}`,
+        `연락처: ${values.tel}`,
+        `이메일: ${values.email_display}`,
+        '', '문의 내용', values.message,
+        '', '고객 개인정보가 포함될 수 있으므로 업무에 필요한 담당자에게만 공유해 주세요.'
+      ].join('\n'),
+      html: render(adminTemplate, values),
+      disableFileAccess: true,
+      disableUrlAccess: true
+    };
+    if (email) {
+      customerMail = {
+        from,
+        to: email,
+        replyTo: config.replyTo,
+        subject: `[제이포유솔루션] ${cleanHeader(name)}님, 문의가 접수되었습니다.`,
+        text: [
+          `${values.name}님, 문의해 주셔서 감사합니다.`,
+          '문의가 접수되었습니다. 담당자가 내용을 검토한 후 남겨주신 연락처로 안내드리겠습니다.',
+          '', `이름: ${values.name}`, `회사명: ${values.company_display}`, `관심 솔루션: ${label}`,
+          '', '개인정보 보호를 위해 이 메일에는 연락처와 문의 내용 전체를 표시하지 않습니다.',
+          '', '진행 안내', '1. 담당자가 문의 내용을 확인합니다.', '2. 필요하면 추가 정보를 요청드립니다.',
+          '3. 검토 결과에 따라 상담을 안내드립니다.',
+          '', '추가 문의: J4us@j4us.co.kr', '홈페이지: https://j4us.co.kr/'
+        ].join('\n'),
+        html: render(customerTemplate, values),
+        disableFileAccess: true,
+        disableUrlAccess: true
+      };
+    }
+    transport = getTransport(config);
+    // Admin notification first: never acknowledge a lead that failed at this step.
+    const info = await transport.sendMail(adminMail);
+    assertAccepted(info);
+  } catch (error) {
+    logFailure('admin-notification-failed', error);
+    return {
+      success: false,
+      message: '문의 접수 결과를 확인하지 못했습니다. 중복 제출 전에 대표 연락처로 확인해 주세요.'
+    };
+  }
+
+  // A confirmation failure must not turn an accepted inquiry into a failed submission.
+  let autoReplySent = false;
+  if (customerMail) {
+    try {
+      const info = await transport.sendMail(customerMail);
+      assertAccepted(info);
+      autoReplySent = true;
+    } catch (error) {
+      logFailure('customer-confirmation-failed', error);
+    }
+  }
+  return {
+    success: true,
+    autoReplySent,
+    message: customerMail && !autoReplySent
+      ? '문의는 접수되었으나 접수 확인 메일을 보내지 못했습니다. 다시 제출하지 않으셔도 되며, 담당자가 확인 후 연락드리겠습니다.'
+      : '문의가 접수되었습니다. 담당자가 확인 후 연락드리겠습니다.'
+  };
 }
 
 module.exports = { sendEmail };

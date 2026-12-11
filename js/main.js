@@ -197,87 +197,88 @@
   document.head.appendChild(navStyle);
 
   /* ─────────────────────────────────────────
-     CONTACT FORM  (EmailJS)
+     CONTACT FORM → same-origin Node API → js/mail.js
   ───────────────────────────────────────── */
-
-  // ── EmailJS 설정 ──
-  const EMAILJS_PUBLIC_KEY  = 'PnhRJv3SI_fnFmRyY';
-  const EMAILJS_SERVICE_ID  = 'service_p0nc3uu';
-  const EMAILJS_TEMPLATE_ID = 'template_1oxliqp';
-
-  if (typeof emailjs !== 'undefined') {
-    emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
-  }
-
   if (contactForm) {
-    contactForm.addEventListener('submit', async e => {
-      e.preventDefault();
-      const btn  = contactForm.querySelector('[type="submit"]');
-      const orig = btn.innerHTML;
-      btn.innerHTML = '<span>전송 중...</span>';
+    let isSubmitting = false;
+    let successTimer;
+    const btn = contactForm.querySelector('[type="submit"]');
+    const originalButtonHTML = btn.innerHTML;
+    const valueOf = name => String(contactForm.elements.namedItem(name)?.value || '').trim();
+    const errorBox = document.createElement('p');
+    errorBox.setAttribute('role', 'alert');
+    errorBox.style.cssText = 'display:none;margin-top:16px;font-size:14px;line-height:1.8;color:#b42318;';
+    contactForm.appendChild(errorBox);
+    if (formSuccess) {
+      formSuccess.setAttribute('role', 'status');
+      formSuccess.setAttribute('aria-live', 'polite');
+    }
+
+    contactForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (isSubmitting || !contactForm.reportValidity()) return;
+      if (window.location.protocol === 'file:') {
+        errorBox.textContent = '문의 전송은 홈페이지 서버에서만 사용할 수 있습니다.';
+        errorBox.style.display = 'block';
+        return;
+      }
+      clearTimeout(successTimer);
+      errorBox.style.display = 'none';
+      formSuccess?.classList.remove('show');
+      isSubmitting = true;
       btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span>문의 접수 중...</span>';
+      const payload = {
+        name: valueOf('name'),
+        company: valueOf('company'),
+        tel: valueOf('tel'),
+        email: valueOf('email'),
+        service: valueOf('service'),
+        message: valueOf('message'),
+        agree: Boolean(contactForm.elements.namedItem('agree')?.checked)
+      };
 
       try {
-        // Display-only values for the redesigned EmailJS templates.
-        // Values are sent as text. Keep {{variable}} escaping enabled in EmailJS.
-        const fieldValue = fieldName => String(contactForm.elements.namedItem(fieldName)?.value || '').trim();
-        const serviceLabels = {
-          plm: 'PLM · 제품정보·BOM·설계변경 관리',
-          dms: 'DMS · 도면·문서·개정 이력 관리',
-          mes: 'MES · 작업·공정·생산 실적 관리',
-          cad: 'GstarCAD · CAD 도입 문의',
-          gstarcad: 'GstarCAD · CAD 도입 문의',
-          custom: '맞춤 개발',
-          etc: '기타 문의'
-        };
-        const displayFields = {
-          service_label: serviceLabels[fieldValue('service')] || '일반 문의 · 솔루션 미선택',
-          company_display: fieldValue('company') || '미입력',
-          email_display: fieldValue('email') || '미입력'
-        };
-        Object.entries(displayFields).forEach(([fieldName, value]) => {
-          let input = contactForm.querySelector('input[name="' + fieldName + '"]');
-          if (!input) {
-            input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = fieldName;
-            contactForm.appendChild(input);
-          }
-          input.value = value;
+        // One request only. No external mail SDK or automatic retry after uncertain delivery.
+        const response = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
         });
-
-        // Existing EmailJS sendForm call: no extra email request is added here.
-        const result = await emailjs.sendForm(
-          EMAILJS_SERVICE_ID,
-          EMAILJS_TEMPLATE_ID,
-          contactForm
-        );
-
-        if (result.status === 200) {
-          btn.style.display = 'none';
-          formSuccess.classList.add('show');
-          contactForm.reset();
-
-          setTimeout(() => {
-            btn.innerHTML = orig;
-            btn.disabled = false;
-            btn.style.display = '';
-            formSuccess.classList.remove('show');
-          }, 6000);
-        } else {
-          alert('오류: 메일 전송에 실패했습니다. 잠시 후 다시 시도해주세요.');
-          btn.innerHTML = orig;
-          btn.disabled = false;
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.success !== true) {
+          const message = data && typeof data.message === 'string'
+            ? data.message
+            : '문의 접수 상태를 확인하지 못했습니다. 중복 제출 전에 대표 연락처로 확인해 주세요.';
+          throw new Error(message);
         }
+        if (formSuccess) {
+          const messageEl = formSuccess.querySelector('p');
+          if (messageEl) messageEl.textContent = data.message || '문의가 접수되었습니다. 담당자가 확인 후 연락드리겠습니다.';
+          formSuccess.classList.add('show');
+        }
+        contactForm.reset();
+        btn.style.display = 'none';
+        successTimer = setTimeout(() => {
+          btn.style.display = '';
+          formSuccess?.classList.remove('show');
+        }, 8000);
       } catch (error) {
-        console.error('EmailJS 오류:', error);
-        alert('메일 전송 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.');
-        btn.innerHTML = orig;
+        // Keep form values on error. A network failure can occur after server acceptance.
+        errorBox.textContent = error instanceof TypeError
+          ? '네트워크 연결로 접수 결과를 확인하지 못했습니다. 중복 제출 전에 대표 연락처로 확인해 주세요.'
+          : (error.message || '문의 접수 상태를 확인하지 못했습니다. 대표 연락처로 확인해 주세요.');
+        errorBox.style.display = 'block';
+      } finally {
+        isSubmitting = false;
         btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.innerHTML = originalButtonHTML;
       }
     });
   }
-
 
   // Solution detail CTAs preselect the existing contact form; no automatic submission.
   const requestedService = new URLSearchParams(window.location.search).get('service');
