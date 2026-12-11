@@ -199,9 +199,9 @@
   /* ─────────────────────────────────────────
      CONTACT FORM — EmailJS (GitHub Pages compatible)
   ───────────────────────────────────────── */
-  const EMAILJS_PUBLIC_KEY = "PnhRJv3SI_fnFmRyY";
-  const EMAILJS_SERVICE_ID = "service_p0nc3uu";
-  const EMAILJS_TEMPLATE_ID = "template_1oxliqp";
+  const EMAILJS_PUBLIC_KEY = "b22ls0Kr3AU1u0gNZ";
+  const EMAILJS_SERVICE_ID = "service_r7nag67";
+  const EMAILJS_TEMPLATE_ID = "template_ylky4ze";
   let emailServiceReady = false;
   if (typeof window.emailjs !== 'undefined') {
     try {
