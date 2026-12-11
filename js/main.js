@@ -41,6 +41,7 @@
     const isOpen = navMenu.classList.toggle('open');
     hamburger.classList.toggle('active', isOpen);
     hamburger.setAttribute('aria-label', isOpen ? '메뉴 닫기' : '메뉴 열기');
+    hamburger.setAttribute('aria-expanded', String(isOpen));
     document.body.style.overflow = isOpen ? 'hidden' : '';
   });
 
@@ -49,6 +50,8 @@
     link.addEventListener('click', () => {
       navMenu.classList.remove('open');
       hamburger.classList.remove('active');
+      hamburger.setAttribute('aria-expanded', 'false');
+      hamburger.setAttribute('aria-label', '메뉴 열기');
       document.body.style.overflow = '';
     });
   });
@@ -58,7 +61,9 @@
   ───────────────────────────────────────── */
   document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     anchor.addEventListener('click', e => {
-      const target = document.querySelector(anchor.getAttribute('href'));
+      const href = anchor.getAttribute('href');
+      if (!href || href === '#') return;
+      const target = document.getElementById(decodeURIComponent(href.slice(1)));
       if (!target) return;
       e.preventDefault();
       const headerH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-h'));
@@ -244,6 +249,28 @@
       }
     });
   }
+
+
+  // Solution detail CTAs preselect the existing contact form; no automatic submission.
+  const requestedService = new URLSearchParams(window.location.search).get('service');
+  const serviceSelect = document.getElementById('service');
+  const serviceAliases = { gstarcad: 'cad' };
+  const selectedService = serviceAliases[requestedService] || requestedService;
+  if (serviceSelect && selectedService && Array.from(serviceSelect.options).some(option => option.value === selectedService)) {
+    serviceSelect.value = selectedService;
+  }
+  hamburger.setAttribute('aria-controls', 'navMenu');
+  hamburger.setAttribute('aria-expanded', 'false');
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const wasOpen = navMenu.classList.contains('open');
+    navMenu.classList.remove('open');
+    hamburger.classList.remove('active');
+    hamburger.setAttribute('aria-expanded', 'false');
+    hamburger.setAttribute('aria-label', '메뉴 열기');
+    document.body.style.overflow = '';
+    if (wasOpen) hamburger.focus();
+  });
 
   /* ─────────────────────────────────────────
      INPUT FLOAT LABEL EFFECT
